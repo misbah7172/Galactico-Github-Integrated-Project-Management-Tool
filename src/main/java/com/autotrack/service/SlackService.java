@@ -2,6 +2,7 @@ package com.autotrack.service;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -27,9 +28,20 @@ public class SlackService {
     
     @Value("${slack.webhook.url:}")
     private String slackWebhookUrl;
-    
+
+    @Autowired(required = false)
+    private DynamicConfigService dynamicConfigService;
+
+    @Autowired
     public SlackService() {
         this.restTemplate = new RestTemplate();
+    }
+
+    private String getEffectiveWebhookUrl() {
+        if (dynamicConfigService != null) {
+            return dynamicConfigService.get("SLACK_WEBHOOK_URL", slackWebhookUrl);
+        }
+        return slackWebhookUrl;
     }
     
     /**
@@ -39,7 +51,8 @@ public class SlackService {
      */
     @Async
     public void sendMessage(String message) {
-        if (slackWebhookUrl == null || slackWebhookUrl.trim().isEmpty()) {
+        String webhookUrl = getEffectiveWebhookUrl();
+        if (webhookUrl == null || webhookUrl.trim().isEmpty()) {
             logger.warn("Slack webhook URL not configured. Skipping message: {}", message);
             return;
         }
@@ -57,7 +70,7 @@ public class SlackService {
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
             
             // Send POST request to Slack webhook
-            ResponseEntity<String> response = restTemplate.postForEntity(slackWebhookUrl, entity, String.class);
+            ResponseEntity<String> response = restTemplate.postForEntity(webhookUrl, entity, String.class);
             
             if (response.getStatusCode() == HttpStatus.OK) {
                 logger.info("Slack message sent successfully: {}", message);
@@ -186,6 +199,7 @@ public class SlackService {
      * @return true if webhook URL is configured
      */
     public boolean isConfigured() {
-        return slackWebhookUrl != null && !slackWebhookUrl.trim().isEmpty();
+        String webhookUrl = getEffectiveWebhookUrl();
+        return webhookUrl != null && !webhookUrl.trim().isEmpty();
     }
 }

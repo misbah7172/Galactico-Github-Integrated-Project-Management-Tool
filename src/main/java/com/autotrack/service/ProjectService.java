@@ -12,6 +12,8 @@ import com.autotrack.model.Commit;
 import com.autotrack.repository.ProjectRepository;
 import com.autotrack.repository.ProjectTeamHistoryRepository;
 import com.autotrack.repository.TeamRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -38,6 +40,12 @@ public class ProjectService {
     private final TeamRepository teamRepository;
     private final TeamService teamService;
     private final GitHubService gitHubService;
+
+    @Value("${app.base-url:http://localhost:5000}")
+    private String appBaseUrl;
+
+    @Autowired(required = false)
+    private DynamicConfigService dynamicConfigService;
 
     public ProjectService(ProjectRepository projectRepository, 
                          ProjectTeamHistoryRepository projectTeamHistoryRepository,
@@ -125,7 +133,10 @@ public class ProjectService {
         // Auto-register webhook on GitHub if access token is provided
         if (saved.getGitHubAccessToken() != null && !saved.getGitHubAccessToken().isEmpty()) {
             try {
-                String baseUrl = "https://galactico-app.azurewebsites.net";
+                String resolvedUrl = dynamicConfigService != null
+                        ? dynamicConfigService.get("APP_BASE_URL", appBaseUrl)
+                        : appBaseUrl;
+                String baseUrl = resolvedUrl.replaceAll("/+$", "");
                 Map<String, Object> result = gitHubService.registerWebhook(saved, baseUrl);
                 if (Boolean.TRUE.equals(result.get("success"))) {
                     logger.info("Auto-registered webhook for project '{}'", saved.getName());

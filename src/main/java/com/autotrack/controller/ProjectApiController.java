@@ -169,12 +169,40 @@ public class ProjectApiController {
     }
 
     private String getBaseUrl(HttpServletRequest request) {
-        String scheme = request.getHeader("X-Forwarded-Proto");
-        if (scheme == null) scheme = request.getScheme();
-        String host = request.getHeader("X-Forwarded-Host");
-        if (host == null) host = request.getServerName();
+        String forwardedProto = request.getHeader("X-Forwarded-Proto");
+        String scheme = (forwardedProto != null && !forwardedProto.isBlank())
+                ? forwardedProto.split(",")[0].trim()
+                : request.getScheme();
+
+        String forwardedHost = request.getHeader("X-Forwarded-Host");
+        String host = (forwardedHost != null && !forwardedHost.isBlank())
+                ? forwardedHost.split(",")[0].trim()
+                : null;
+
+        if (host == null) {
+            String hostHeader = request.getHeader("Host");
+            if (hostHeader != null && !hostHeader.isBlank()) {
+                return scheme + "://" + hostHeader.trim();
+            }
+            host = request.getServerName();
+        }
+
+        if (host.contains(":")) {
+            return scheme + "://" + host;
+        }
+
+        String forwardedPort = request.getHeader("X-Forwarded-Port");
         int port = request.getServerPort();
-        if ("https".equals(scheme) && port == 443 || "http".equals(scheme) && port == 80) {
+        if (forwardedPort != null && !forwardedPort.isBlank()) {
+            try {
+                port = Integer.parseInt(forwardedPort.split(",")[0].trim());
+            } catch (NumberFormatException ignored) {
+                // Keep request.getServerPort()
+            }
+        }
+
+        if (("https".equalsIgnoreCase(scheme) && (port == 443 || port == -1 || forwardedPort == null))
+                || ("http".equalsIgnoreCase(scheme) && (port == 80 || port == -1))) {
             return scheme + "://" + host;
         }
         return scheme + "://" + host + ":" + port;

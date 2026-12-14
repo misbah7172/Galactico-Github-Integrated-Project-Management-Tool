@@ -5,6 +5,7 @@ import com.autotrack.model.Task;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -36,6 +37,10 @@ public class QwenAIService {
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
 
+    @Autowired(required = false)
+    private DynamicConfigService dynamicConfigService;
+
+    @Autowired
     public QwenAIService() {
         this.restTemplate = new RestTemplate();
         this.objectMapper = new ObjectMapper();
@@ -54,7 +59,40 @@ public class QwenAIService {
      * Checks if Qwen AI integration is configured and enabled.
      */
     public boolean isConfigured() {
-        return apiKey != null && !apiKey.trim().isEmpty();
+        String key = getEffectiveApiKey();
+        return key != null && !key.trim().isEmpty();
+    }
+
+    private String getEffectiveApiKey() {
+        if (dynamicConfigService != null) {
+            String val = dynamicConfigService.get("QWEN_API_KEY", apiKey);
+            if (val != null && !val.trim().isEmpty()) {
+                return val.trim();
+            }
+        }
+        return apiKey != null ? apiKey.trim() : "";
+    }
+
+    private String getEffectiveApiUrl() {
+        if (dynamicConfigService != null) {
+            String val = dynamicConfigService.get("QWEN_API_URL", apiUrl);
+            if (val != null && !val.trim().isEmpty()) {
+                return val.trim();
+            }
+        }
+        return (apiUrl != null && !apiUrl.trim().isEmpty())
+                ? apiUrl.trim()
+                : "https://dashscope.aliyuncs.com/compatible-mode/v1";
+    }
+
+    private String getEffectiveModel() {
+        if (dynamicConfigService != null) {
+            String val = dynamicConfigService.get("QWEN_MODEL", model);
+            if (val != null && !val.trim().isEmpty()) {
+                return val.trim();
+            }
+        }
+        return (model != null && !model.trim().isEmpty()) ? model.trim() : "qwen-plus";
     }
 
     /**
@@ -66,8 +104,12 @@ public class QwenAIService {
             return Optional.empty();
         }
 
+        String effectiveKey = getEffectiveApiKey();
+        String effectiveUrl = getEffectiveApiUrl();
+        String effectiveModel = getEffectiveModel();
+
         try {
-            logger.info("Calling Qwen AI API using model: {} to recommend assignee for task: {}", model, task.getTitle());
+            logger.info("Calling Qwen AI API using model: {} to recommend assignee for task: {}", effectiveModel, task.getTitle());
 
             // 1. Build the system & user prompt messages
             String systemPrompt = "You are a professional project management AI assistant specializing in software engineering workload distribution.\n" +
@@ -134,7 +176,7 @@ public class QwenAIService {
             // 2. Prepare HTTP headers and payload
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
-            headers.set("Authorization", "Bearer " + apiKey.trim());
+            headers.set("Authorization", "Bearer " + effectiveKey);
 
             Map<String, Object> messageSystem = new HashMap<>();
             messageSystem.put("role", "system");
@@ -147,14 +189,14 @@ public class QwenAIService {
             List<Map<String, Object>> messages = Arrays.asList(messageSystem, messageUser);
 
             Map<String, Object> requestBody = new HashMap<>();
-            requestBody.put("model", model);
+            requestBody.put("model", effectiveModel);
             requestBody.put("messages", messages);
             requestBody.put("temperature", 0.2);
 
             HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(requestBody, headers);
 
             // 3. Make POST request
-            String endpoint = apiUrl.endsWith("/") ? apiUrl + "chat/completions" : apiUrl + "/chat/completions";
+            String endpoint = effectiveUrl.endsWith("/") ? effectiveUrl + "chat/completions" : effectiveUrl + "/chat/completions";
             logger.debug("Requesting Qwen API endpoint: {}", endpoint);
             ResponseEntity<String> responseEntity = restTemplate.postForEntity(endpoint, requestEntity, String.class);
 

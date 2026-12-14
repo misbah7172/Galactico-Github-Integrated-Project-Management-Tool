@@ -3,6 +3,7 @@ package com.autotrack.service;
 import com.autotrack.model.Project;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -26,8 +27,12 @@ public class LanguageAnalysisService {
     @Value("${github.api.base-url}")
     private String githubApiBaseUrl;
 
+    @Autowired(required = false)
+    private DynamicConfigService dynamicConfigService;
+
     private final RestTemplate restTemplate;
 
+    @Autowired
     public LanguageAnalysisService() {
         this.restTemplate = new RestTemplate();
     }
@@ -51,7 +56,10 @@ public class LanguageAnalysisService {
                 return Collections.emptyMap();
             }
 
-            String apiUrl = githubApiBaseUrl + "/repos/" + repoInfo + "/languages";
+            String effectiveApiBase = dynamicConfigService != null
+                    ? dynamicConfigService.get("GITHUB_API_BASE_URL", githubApiBaseUrl)
+                    : githubApiBaseUrl;
+            String apiUrl = effectiveApiBase.replaceAll("/+$", "") + "/repos/" + repoInfo + "/languages";
             
             HttpHeaders headers = new HttpHeaders();
             if (project.getGitHubAccessToken() != null && !project.getGitHubAccessToken().isEmpty()) {

@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Galactico Admin - Environment &amp; Secrets Control</title>
+    <link rel="icon" type="image/png" th:href="@{/favicon.png}">
+    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}"/>
+    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}"/>
+    <style>
+        :root {
+            --bg-dark: #070b14;
+            --bg-mid: #0f172a;
+            --card: rgba(17, 25, 44, 0.88);
+            --card-solid: #11192c;
+            --border: rgba(148, 163, 184, 0.16);
+            --border-accent: rgba(56, 189, 248, 0.35);
+            --cyan: #06b6d4;
+            --sky: #38bdf8;
+            --indigo: #6366f1;
+            --violet: #8b5cf6;
+            --green: #22c55e;
+            --amber: #f59e0b;
+            --red: #ef4444;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --mono: 'Cascadia Code', 'Consolas', monospace;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background:
+                radial-gradient(ellipse 900px 600px at 10% 0%, rgba(6, 182, 212, 0.10), transparent 65%),
+                radial-gradient(ellipse 900px 600px at 90% 10%, rgba(99, 102, 241, 0.12), transparent 65%),
+                linear-gradient(160deg, var(--bg-dark) 0%, var(--bg-mid) 60%, #0b1324 100%);
+            color: var(--text);
+            min-height: 100vh;
+            line-height: 1.5;
+        }
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            background: rgba(9, 14, 26, 0.9);
+            backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--border);
+        }
+        .topbar-inner {
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 14px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .brand-mark {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, rgba(6, 182, 212, 0.2), rgba(99, 102, 241, 0.25));
+            border: 1px solid var(--border-accent);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            color: var(--sky);
+        }
+        .brand-title { font-size: 18px; font-weight: 700; }
+        .brand-sub { font-size: 12px; color: var(--muted); }
+        .top-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .admin-pill {
+            font-size: 12.5px;
+            color: #cbd5e1;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid var(--border);
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 9px;
+            font-size: 13.5px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            border: 1px solid transparent;
+            transition: all 0.15s;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, var(--cyan), var(--indigo));
+            color: white;
+        }
+        .btn-primary:hover { filter: brightness(1.08); }
+        .btn-secondary {
+            background: rgba(30, 41, 59, 0.85);
+            border-color: var(--border);
+            color: var(--text);
+        }
+        .btn-secondary:hover { border-color: var(--sky); }
+        .btn-danger {
+            background: rgba(239, 68, 68, 0.14);
+            border-color: rgba(239, 68, 68, 0.35);
+            color: #fca5a5;
+        }
+        .btn-danger:hover { background: rgba(239, 68, 68, 0.24); }
+        .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 7px; }
+
+        .container {
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 28px 24px 64px;
+        }
+
+        .alert {
+            padding: 12px 16px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        .alert-success { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.35); color: #86efac; }
+        .alert-error { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 14px;
+            margin-bottom: 22px;
+        }
+        .stat-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 16px 18px;
+        }
+        .stat-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+        .stat-val { font-size: 20px; font-weight: 700; margin-top: 6px; color: var(--text); word-break: break-all; }
+        .stat-sub { font-size: 12px; color: var(--muted); margin-top: 3px; word-break: break-all; }
+
+        .panel {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 22px;
+            margin-bottom: 22px;
+        }
+        .panel-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+        .panel-title { font-size: 17px; font-weight: 700; }
+        .panel-desc { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+        .url-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 12px;
+        }
+        .url-box {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid var(--border);
+            border-radius: 11px;
+            padding: 12px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .url-label { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+        .url-value { font-family: var(--mono); font-size: 12.5px; color: #7dd3fc; word-break: break-all; margin-top: 2px; }
+
+        .tabs {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+        .tab-btn {
+            padding: 7px 14px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: rgba(15, 23, 42, 0.75);
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .tab-btn.active {
+            background: rgba(6, 182, 212, 0.16);
+            border-color: var(--cyan);
+            color: #67e8f9;
+        }
+
+        .config-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .config-row {
+            display: grid;
+            grid-template-columns: minmax(250px, 1.1fr) minmax(280px, 1.4fr) auto;
+            gap: 16px;
+            align-items: center;
+            padding: 15px 16px;
+            border-radius: 12px;
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid var(--border);
+        }
+        @media (max-width: 900px) {
+            .config-row { grid-template-columns: 1fr; }
+        }
+        .cfg-key {
+            font-family: var(--mono);
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #e2e8f0;
+        }
+        .cfg-label { font-size: 13px; font-weight: 600; color: #cbd5e1; margin-top: 2px; }
+        .cfg-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+        .badges-line { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+        .src-badge {
+            font-family: var(--mono);
+            font-size: 10.5px;
+            padding: 2px 7px;
+            border-radius: 5px;
+            font-weight: 700;
+        }
+        .src-DATABASE { background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.35); color: #86efac; }
+        .src-ENVIRONMENT { background: rgba(6, 182, 212, 0.14); border: 1px solid rgba(6, 182, 212, 0.35); color: #67e8f9; }
+        .src-DEFAULT { background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.3); color: #cbd5e1; }
+        .src-UNSET { background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.35); color: #fcd34d; }
+        .cat-badge {
+            font-family: var(--mono);
+            font-size: 10.5px;
+            padding: 2px 7px;
+            border-radius: 5px;
+            background: rgba(99, 102, 241, 0.14);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            color: #c7d2fe;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        input[type="text"], input[type="password"], input[type="email"], select, textarea {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 9px;
+            border: 1px solid rgba(148, 163, 184, 0.24);
+            background: rgba(9, 14, 26, 0.85);
+            color: var(--text);
+            font-size: 13.5px;
+            font-family: var(--mono);
+            outline: none;
+        }
+        input:focus, textarea:focus, select:focus {
+            border-color: var(--cyan);
+            box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.18);
+        }
+        textarea { min-height: 130px; resize: vertical; }
+
+        .two-col {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        @media (max-width: 900px) {
+            .two-col { grid-template-columns: 1fr; }
+        }
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+        .field label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: #cbd5e1;
+            margin-bottom: 5px;
+        }
+        .sticky-save {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 18px;
+        }
+    </style>
+</head>
+<body>
+
+<header class="topbar">
+    <div class="topbar-inner">
+        <div class="brand">
+            <div class="brand-mark">G</div>
+            <div>
+                <div class="brand-title">Galactico Admin Control Plane</div>
+                <div class="brand-sub">Portable Hosting Secrets &amp; Environment Configuration</div>
+            </div>
+        </div>
+        <div class="top-actions">
+            <span class="admin-pill" th:text="${adminEmail}">admin@example.com</span>
+            <a class="btn btn-secondary btn-sm" th:href="@{/admin/config/export(includeSecrets=false)}">Export Template (.env)</a>
+            <a class="btn btn-secondary btn-sm" th:href="@{/admin/config/export(includeSecrets=true)}" onclick="return confirm('Download .env file WITH plaintext secrets? Keep it secure.');">Export Full (.env)</a>
+            <a class="btn btn-secondary btn-sm" th:href="@{/}">Open App</a>
+            <form method="post" th:action="@{/admin/logout}" style="display:inline;">
+                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <button type="submit" class="btn btn-danger btn-sm">Sign Out</button>
+            </form>
+        </div>
+    </div>
+</header>
+
+<main class="container">
+    <div class="alert alert-success" th:if="${statusMessage}" th:text="${statusMessage}">Saved!</div>
+    <div class="alert alert-error" th:if="${errorMessage}" th:text="${errorMessage}">Error!</div>
+    <div class="alert alert-error" th:if="${param.credsError}" th:text="${param.credsError}">Credential error</div>
+
+    <!-- Runtime Snapshot -->
+    <section class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-label">Persistent Overrides</div>
+            <div class="stat-val"><span th:text="${dbOverridesCount}">0</span> <span style="font-size:14px;color:var(--muted);">/ <span th:text="${totalCount}">0</span> keys</span></div>
+            <div class="stat-sub">AES-256-GCM encrypted in PostgreSQL</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Active Hosting &amp; Port</div>
+            <div class="stat-val" th:text="${'Port ' + serverPort}">Port 5000</div>
+            <div class="stat-sub">Railway Domain: <span th:text="${railwayDomain}">N/A</span> (<span th:text="${railwayEnv}">N/A</span>)</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Database Connection</div>
+            <div class="stat-val" style="font-size:15px;" th:text="${datasourceSummary}">jdbc:postgresql://...</div>
+            <div class="stat-sub">Profiles: <span th:text="${activeProfiles}">default</span></div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Configured Variables</div>
+            <div class="stat-val" th:text="${configuredCount + ' / ' + totalCount}">0 / 0</div>
+            <div class="stat-sub">Live config version: v<span th:text="${configVersion}">1</span></div>
+        </div>
+    </section>
+
+    <!-- Hosting Migration Endpoints -->
+    <section class="panel">
+        <div class="panel-head">
+            <div>
+                <div class="panel-title">Active Hosting URLs (GitHub OAuth &amp; Webhook Setup)</div>
+                <div class="panel-desc">Copy these values into GitHub Developer Settings whenever you move to a new Railway, Render, or Azure host.</div>
+            </div>
+        </div>
+        <div class="url-grid">
+            <div class="url-box">
+                <div>
+                    <div class="url-label">Homepage / Base URL</div>
+                    <div class="url-value" id="url-base" th:text="${detectedBaseUrl}">https://...</div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="copyText('url-base', this)">Copy</button>
+            </div>
+            <div class="url-box">
+                <div>
+                    <div class="url-label">GitHub OAuth Callback URL</div>
+                    <div class="url-value" id="url-oauth" th:text="${oauthCallbackUrl}">https://.../login/oauth2/code/github</div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="copyText('url-oauth', this)">Copy</button>
+            </div>
+            <div class="url-box">
+                <div>
+                    <div class="url-label">GitHub Webhook Payload URL</div>
+                    <div class="url-value" id="url-webhook" th:text="${githubWebhookUrl}">https://.../api/webhooks/github</div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="copyText('url-webhook', this)">Copy</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Editable Env & Secrets -->
+    <section class="panel">
+        <div class="panel-head">
+            <div>
+                <div class="panel-title">Environment Variables &amp; Secrets</div>
+                <div class="panel-desc">
+                    Database overrides apply immediately at runtime and survive hosting redeploys. Leave secret fields blank to keep their current encrypted value.
+                </div>
+            </div>
+        </div>
+
+        <div class="tabs" id="cat-tabs">
+            <button type="button" class="tab-btn active" onclick="filterCategory('ALL', this)">All</button>
+            <button type="button" class="tab-btn" onclick="filterCategory('HOSTING', this)">Hosting</button>
+            <button type="button" class="tab-btn" onclick="filterCategory('OAUTH', this)">GitHub OAuth</button>
+            <button type="button" class="tab-btn" onclick="filterCategory('AI', this)">Qwen AI</button>
+            <button type="button" class="tab-btn" onclick="filterCategory('MAIL', this)">Mail / SMTP</button>
+            <button type="button" class="tab-btn" onclick="filterCategory('INTEGRATIONS', this)">Slack</button>
+            <button type="button" class="tab-btn" onclick="filterCategory('SECURITY', this)">Security</button>
+            <button type="button" class="tab-btn" onclick="filterCategory('CUSTOM', this)">Custom</button>
+        </div>
+
+        <form method="post" th:action="@{/admin/config/save}" id="batch-config-form">
+            <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+
+            <div class="config-list">
+                <div class="config-row" th:each="entry : ${entries}" th:attr="data-category=${entry.category()}">
+                    <div>
+                        <div class="cfg-key" th:text="${entry.key()}">KEY</div>
+                        <div class="cfg-label" th:text="${entry.label()}">Label</div>
+                        <div class="cfg-desc" th:text="${entry.description()}">Description</div>
+                        <div class="badges-line">
+                            <span class="cat-badge" th:text="${entry.category()}">HOSTING</span>
+                            <span class="src-badge"
+                                  th:classappend="${'src-' + entry.source()}"
+                                  th:text="${entry.source()}">DATABASE</span>
+                            <span class="cat-badge" th:if="${entry.secret()}" style="color:#fcd34d;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.12);">SECRET</span>
+                        </div>
+                    </div>
+
+                    <div class="input-group">
+                        <input th:if="${!entry.secret()}"
+                               type="text"
+                               th:name="${'cfg_' + entry.key()}"
+                               th:value="${entry.value()}"
+                               th:placeholder="${entry.configured() ? '' : 'Not configured'}"/>
+
+                        <input th:if="${entry.secret()}"
+                               type="password"
+                               th:id="${'input_' + entry.key()}"
+                               th:name="${'cfg_' + entry.key()}"
+                               value=""
+                               th:placeholder="${entry.configured() ? ('Saved (' + entry.maskedValue() + ') — enter new value to replace') : 'Not configured — enter secret'}"/>
+
+                        <button th:if="${entry.secret() and entry.configured()}"
+                                type="button"
+                                class="btn btn-secondary btn-sm"
+                                th:attr="data-key=${entry.key()}"
+                                onclick="revealSecret(this)">Reveal</button>
+                    </div>
+
+                    <div>
+                        <button th:if="${'DATABASE' == entry.source()}"
+                                type="submit"
+                                form="reset-form"
+                                name="key"
+                                th:value="${entry.key()}"
+                                class="btn btn-danger btn-sm"
+                                onclick="return confirm('Remove database override and revert to host env/default?');">
+                            Reset
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sticky-save">
+                <button type="submit" class="btn btn-primary">Save All Changes</button>
+            </div>
+        </form>
+
+        <form id="reset-form" method="post" th:action="@{/admin/config/reset}" style="display:none;">
+            <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+        </form>
+    </section>
+
+    <div class="two-col">
+        <!-- Custom Variable & Bulk Import -->
+        <section class="panel" id="custom">
+            <div class="panel-head">
+                <div>
+                    <div class="panel-title">Add Custom Variable or Bulk Import .env</div>
+                    <div class="panel-desc">Quickly migrate variables from Railway, Render, Azure, or a local .env file.</div>
+                </div>
+            </div>
+
+            <form method="post" th:action="@{/admin/config/custom}" style="margin-bottom: 22px;">
+                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="custom-key">Variable Key</label>
+                        <input id="custom-key" name="key" type="text" placeholder="MY_CUSTOM_API_KEY" required/>
+                    </div>
+                    <div class="field">
+                        <label for="custom-val">Value</label>
+                        <input id="custom-val" name="value" type="text" placeholder="Value or secret" required/>
+                    </div>
+                </div>
+                <div class="form-grid" style="margin-top: 10px; align-items: center;">
+                    <div class="field">
+                        <label for="custom-desc">Description</label>
+                        <input id="custom-desc" name="description" type="text" placeholder="Optional note"/>
+                    </div>
+                    <div class="field" style="padding-top: 18px;">
+                        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                            <input type="checkbox" name="secret" value="true" checked style="width:auto;"/>
+                            <span>Encrypt as secret</span>
+                        </label>
+                    </div>
+                </div>
+                <div style="margin-top:12px;">
+                    <button type="submit" class="btn btn-secondary">Add / Update Variable</button>
+                </div>
+            </form>
+
+            <form method="post" th:action="@{/admin/config/import}">
+                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <div class="field">
+                    <label for="envContent">Bulk Paste .env Key=Value Lines</label>
+                    <textarea id="envContent" name="envContent" placeholder="GITHUB_CLIENT_ID=Ov23...&#10;GITHUB_CLIENT_SECRET=...&#10;QWEN_API_KEY=sk-..."></textarea>
+                </div>
+                <div style="margin-top:10px;">
+                    <button type="submit" class="btn btn-primary btn-sm">Import .env Block</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Admin Account Credentials -->
+        <section class="panel" id="account">
+            <div class="panel-head">
+                <div>
+                    <div class="panel-title">Admin Panel Credentials</div>
+                    <div class="panel-desc">Update the administrator login email or password stored securely in PostgreSQL.</div>
+                </div>
+            </div>
+            <form method="post" th:action="@{/admin/credentials}">
+                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <div class="field" style="margin-bottom: 12px;">
+                    <label for="currentPassword">Current Admin Password *</label>
+                    <input id="currentPassword" name="currentPassword" type="password" required placeholder="Enter current password"/>
+                </div>
+                <div class="field" style="margin-bottom: 12px;">
+                    <label for="newEmail">New Admin Email (optional)</label>
+                    <input id="newEmail" name="newEmail" type="email" th:placeholder="${adminEmail}"/>
+                </div>
+                <div class="field" style="margin-bottom: 16px;">
+                    <label for="newPassword">New Admin Password (optional, min 6 chars)</label>
+                    <input id="newPassword" name="newPassword" type="password" placeholder="Leave blank to keep current password"/>
+                </div>
+                <button type="submit" class="btn btn-primary">Update Admin Credentials</button>
+            </form>
+        </section>
+    </div>
+</main>
+
+<script>
+    function filterCategory(category, btn) {
+        document.querySelectorAll('#cat-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('.config-row').forEach(row => {
+            if (category === 'ALL' || row.getAttribute('data-category') === category) {
+                row.style.display = 'grid';
+            } else {
+                row.style.display = 'none';
+            }
+        });
+    }
+
+    function copyText(id, btn) {
+        const text = document.getElementById(id).textContent.trim();
+        navigator.clipboard.writeText(text).then(() => {
+            const orig = btn.textContent;
+            btn.textContent = 'Copied!';
+            setTimeout(() => btn.textContent = orig, 1500);
+        });
+    }
+
+    async function revealSecret(btn) {
+        const key = btn.getAttribute('data-key');
+        const input = document.getElementById('input_' + key);
+        if (input.type === 'text' && input.value !== '') {
+            input.type = 'password';
+            btn.textContent = 'Reveal';
+            return;
+        }
+        try {
+            const resp = await fetch('/admin/api/reveal/' + encodeURIComponent(key), {
+                credentials: 'same-origin'
+            });
+            if (!resp.ok) {
+                alert('Failed to reveal secret');
+                return;
+            }
+            const data = await resp.json();
+            input.value = data.value || '';
+            input.type = 'text';
+            btn.textContent = 'Hide';
+        } catch (err) {
+            alert('Error revealing secret: ' + err);
+        }
+    }
+</script>
+</body>
+</html>

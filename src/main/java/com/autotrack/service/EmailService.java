@@ -9,7 +9,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
+import java.util.Properties;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
@@ -32,10 +34,57 @@ public class EmailService {
     @Value("${spring.mail.username}")
     private String fromEmail;
 
+    @Autowired(required = false)
+    private DynamicConfigService dynamicConfigService;
+
     @Autowired
     public EmailService(JavaMailSender javaMailSender, TemplateEngine templateEngine) {
         this.javaMailSender = javaMailSender;
         this.templateEngine = templateEngine;
+    }
+
+    private String resolveBaseUrl() {
+        if (dynamicConfigService != null) {
+            return dynamicConfigService.get("APP_BASE_URL", baseUrl).replaceAll("/+$", "");
+        }
+        return baseUrl != null ? baseUrl.replaceAll("/+$", "") : "";
+    }
+
+    private String resolveFromEmail() {
+        if (dynamicConfigService != null) {
+            return dynamicConfigService.get("MAIL_USERNAME", fromEmail);
+        }
+        return fromEmail;
+    }
+
+    private JavaMailSender resolveMailSender() {
+        if (dynamicConfigService == null) {
+            return javaMailSender;
+        }
+        String host = dynamicConfigService.get("MAIL_HOST", "smtp.gmail.com");
+        String portStr = dynamicConfigService.get("MAIL_PORT", "587");
+        String username = dynamicConfigService.get("MAIL_USERNAME", fromEmail);
+        String password = dynamicConfigService.get("MAIL_PASSWORD", "");
+        if (username == null || username.isBlank() || password == null || password.isBlank()) {
+            return javaMailSender;
+        }
+        JavaMailSenderImpl sender = new JavaMailSenderImpl();
+        sender.setHost(host);
+        try {
+            sender.setPort(Integer.parseInt(portStr));
+        } catch (NumberFormatException ignored) {
+            sender.setPort(587);
+        }
+        sender.setUsername(username);
+        sender.setPassword(password);
+        Properties props = sender.getJavaMailProperties();
+        props.put("mail.smtp.auth", "true");
+        props.put("mail.smtp.starttls.enable", "true");
+        props.put("mail.smtp.starttls.required", "true");
+        props.put("mail.smtp.connectiontimeout", "5000");
+        props.put("mail.smtp.timeout", "5000");
+        props.put("mail.smtp.writetimeout", "5000");
+        return sender;
     }
 
     /**
@@ -46,10 +95,14 @@ public class EmailService {
         try {
             logger.info("Sending team invitation email to: {}", email);
             
-            MimeMessage mimeMessage = javaMailSender.createMimeMessage();
+            JavaMailSender sender = resolveMailSender();
+            String effectiveBaseUrl = resolveBaseUrl();
+            String effectiveFromEmail = resolveFromEmail();
+
+            MimeMessage mimeMessage = sender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
 
-            helper.setFrom(fromEmail);
+            helper.setFrom(effectiveFromEmail);
             helper.setTo(email);
             helper.setSubject("You've been invited to join " + team.getName() + " on AutoTrack");
 
@@ -57,14 +110,14 @@ public class EmailService {
             Context context = new Context();
             context.setVariable("teamName", team.getName());
             context.setVariable("invitedBy", invitedBy.getNickname());
-            context.setVariable("baseUrl", baseUrl);
-            context.setVariable("loginUrl", baseUrl + "/login");
+            context.setVariable("baseUrl", effectiveBaseUrl);
+            context.setVariable("loginUrl", effectiveBaseUrl + "/login");
 
             // Process the template
             String htmlContent = templateEngine.process("email/team-invitation", context);
             helper.setText(htmlContent, true);
 
-            javaMailSender.send(mimeMessage);
+            sender.send(mimeMessage);
             logger.info("Team invitation email sent successfully to: {}", email);
             
         } catch (MessagingException e) {
@@ -87,10 +140,14 @@ public class EmailService {
 
             logger.info("Sending task assignment email to: {}", assignee.getEmail());
             
-            MimeMessage mimeMessage = javaMailSender.createMimeMessage();
+            JavaMailSender sender = resolveMailSender();
+            String effectiveBaseUrl = resolveBaseUrl();
+            String effectiveFromEmail = resolveFromEmail();
+
+            MimeMessage mimeMessage = sender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
 
-            helper.setFrom(fromEmail);
+            helper.setFrom(effectiveFromEmail);
             helper.setTo(assignee.getEmail());
             helper.setSubject("New Task Assigned: " + taskTitle);
 
@@ -100,14 +157,14 @@ public class EmailService {
             context.setVariable("taskTitle", taskTitle);
             context.setVariable("taskDescription", taskDescription);
             context.setVariable("teamName", team.getName());
-            context.setVariable("baseUrl", baseUrl);
-            context.setVariable("tasksUrl", baseUrl + "/tasks");
+            context.setVariable("baseUrl", effectiveBaseUrl);
+            context.setVariable("tasksUrl", effectiveBaseUrl + "/tasks");
 
             // Process the template
             String htmlContent = templateEngine.process("email/task-assignment", context);
             helper.setText(htmlContent, true);
 
-            javaMailSender.send(mimeMessage);
+            sender.send(mimeMessage);
             logger.info("Task assignment email sent successfully to: {}", assignee.getEmail());
             
         } catch (MessagingException e) {
@@ -130,10 +187,14 @@ public class EmailService {
 
             logger.info("Sending welcome email to: {}", newMember.getEmail());
             
-            MimeMessage mimeMessage = javaMailSender.createMimeMessage();
+            JavaMailSender sender = resolveMailSender();
+            String effectiveBaseUrl = resolveBaseUrl();
+            String effectiveFromEmail = resolveFromEmail();
+
+            MimeMessage mimeMessage = sender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
 
-            helper.setFrom(fromEmail);
+            helper.setFrom(effectiveFromEmail);
             helper.setTo(newMember.getEmail());
             helper.setSubject("Welcome to " + team.getName() + " on AutoTrack!");
 
@@ -141,15 +202,15 @@ public class EmailService {
             Context context = new Context();
             context.setVariable("memberName", newMember.getNickname());
             context.setVariable("teamName", team.getName());
-            context.setVariable("baseUrl", baseUrl);
-            context.setVariable("dashboardUrl", baseUrl + "/dashboard");
-            context.setVariable("tasksUrl", baseUrl + "/tasks");
+            context.setVariable("baseUrl", effectiveBaseUrl);
+            context.setVariable("dashboardUrl", effectiveBaseUrl + "/dashboard");
+            context.setVariable("tasksUrl", effectiveBaseUrl + "/tasks");
 
             // Process the template
             String htmlContent = templateEngine.process("email/welcome", context);
             helper.setText(htmlContent, true);
 
-            javaMailSender.send(mimeMessage);
+            sender.send(mimeMessage);
             logger.info("Welcome email sent successfully to: {}", newMember.getEmail());
             
         } catch (MessagingException e) {

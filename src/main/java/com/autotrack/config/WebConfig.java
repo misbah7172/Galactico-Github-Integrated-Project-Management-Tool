@@ -1,5 +1,6 @@
 package com.autotrack.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
@@ -15,6 +16,9 @@ import java.time.Duration;
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
+    @Value("${app.base-url:http://localhost:5000}")
+    private String appBaseUrl;
+
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
         registry.addViewController("/login").setViewName("login");
@@ -23,11 +27,8 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        String baseUrl = System.getenv("APP_BASE_URL") != null ? 
-            System.getenv("APP_BASE_URL") : "https://galactico-app.azurewebsites.net";
-        
         registry.addMapping("/api/**")
-                .allowedOriginPatterns("http://localhost:*", baseUrl, "vscode-webview://*")
+                .allowedOriginPatterns("http://localhost:*", "https://*.up.railway.app", appBaseUrl, "vscode-webview://*")
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .allowCredentials(true);

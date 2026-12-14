@@ -3,6 +3,8 @@
 .env.local
 .env.production
 .env.staging
+.env.railway
+.env.*.local
 
 # Compiled class files
 *.class

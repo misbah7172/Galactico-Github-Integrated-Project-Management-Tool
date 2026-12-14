@@ -1,5 +1,8 @@
 package com.autotrack.controller;
 
+import com.autotrack.service.DynamicConfigService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.error.ErrorController;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -14,6 +17,12 @@ import jakarta.servlet.http.HttpServletRequest;
  */
 @Controller
 public class CustomErrorController implements org.springframework.boot.web.servlet.error.ErrorController {
+
+    @Value("${app.base-url:http://localhost:5000}")
+    private String appBaseUrl;
+
+    @Autowired(required = false)
+    private DynamicConfigService dynamicConfigService;
 
     @RequestMapping("/error")
     public String handleError(HttpServletRequest request, Model model) {
@@ -51,8 +60,12 @@ public class CustomErrorController implements org.springframework.boot.web.servl
             }
         }
 
+        String effectiveBaseUrl = dynamicConfigService != null
+                ? dynamicConfigService.get("APP_BASE_URL", appBaseUrl)
+                : appBaseUrl;
         model.addAttribute("errorMessage", errorMessage);
         model.addAttribute("errorDetails", errorDetails);
+        model.addAttribute("baseUrl", effectiveBaseUrl.replaceAll("/+$", ""));
         model.addAttribute("homeUrl", "/");
         model.addAttribute("loginUrl", "/login");
         

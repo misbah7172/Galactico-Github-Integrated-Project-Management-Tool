@@ -33,15 +33,16 @@ RUN chown -R autotrack:autotrack /app
 # Switch to non-root user
 USER autotrack
 
-# Health check
+# Health check (uses Railway/container PORT dynamically)
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD curl -f https://brings-broadcasting-tucson-fioricet.trycloudflare.com/actuator/health || exit 1
+    CMD sh -c 'curl -f http://127.0.0.1:${PORT:-5000}/api/health || exit 1'
 
-# Expose port
+# Default port (Railway overrides PORT at runtime)
+ENV PORT=5000
 EXPOSE 5000
 
 # Set JVM options for containerized environment
 ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/./urandom"
 
-# Run the application
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
+# Run the application (exec passes SIGTERM cleanly for graceful shutdown)
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -Dserver.port=${PORT:-5000} -Dserver.address=0.0.0.0 -jar app.jar"]

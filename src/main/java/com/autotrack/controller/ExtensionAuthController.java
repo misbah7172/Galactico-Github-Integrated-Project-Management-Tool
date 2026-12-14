@@ -1,9 +1,12 @@
 package com.autotrack.controller;
 
 import com.autotrack.model.User;
+import com.autotrack.service.DynamicConfigService;
 import com.autotrack.service.UserService;
 import com.autotrack.service.ExtensionAuthService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
@@ -27,6 +30,12 @@ public class ExtensionAuthController {
     @Autowired
     private ExtensionAuthService authService;
 
+    @Value("${app.base-url:http://localhost:5000}")
+    private String appBaseUrl;
+
+    @Autowired(required = false)
+    private DynamicConfigService dynamicConfigService;
+
     /**
      * Generate authentication URL for VS Code extension
      */
@@ -34,8 +43,10 @@ public class ExtensionAuthController {
     public ResponseEntity<Map<String, Object>> getLoginUrl() {
         // Generate a unique state parameter for security with extension prefix
         String state = "extension_" + UUID.randomUUID().toString();
-        String baseUrl = System.getenv("APP_BASE_URL") != null ? 
-            System.getenv("APP_BASE_URL") : "https://galactico-app.azurewebsites.net";
+        String resolvedUrl = dynamicConfigService != null
+                ? dynamicConfigService.get("APP_BASE_URL", appBaseUrl)
+                : appBaseUrl;
+        String baseUrl = resolvedUrl.replaceAll("/+$", "");
         String loginUrl = baseUrl + "/oauth2/authorization/github?state=" + state;
         
         Map<String, Object> response = new HashMap<>();

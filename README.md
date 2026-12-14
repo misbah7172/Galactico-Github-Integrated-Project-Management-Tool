@@ -150,6 +150,25 @@ cd Extension
 npm install && npm run compile
 ```
 
+## Railway Deployment
+
+Galactico is configured for one-click container deployment on [Railway](https://railway.app) via `railway.toml` and the multi-stage `Dockerfile`:
+
+1. **Create a Railway Project** from this GitHub repository (Railway automatically builds with `Dockerfile` and uses `/api/health` for health checks).
+2. **Add a PostgreSQL Service** in the same Railway project and link its database variable on the app service:
+   - `DATABASE_URL=${{Postgres.DATABASE_URL}}` (or `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` — all converted automatically to JDBC).
+3. **Generate a Public Domain** in Railway Networking settings (`RAILWAY_PUBLIC_DOMAIN` is injected automatically and used for `app.base-url`, webhooks, CORS, and GitHub OAuth2 callback URLs).
+4. **Set Required Service Variables**:
+   - `GITHUB_CLIENT_ID` & `GITHUB_CLIENT_SECRET`
+   - `JWT_SECRET` (minimum 32 characters)
+   - `ENCRYPTION_KEY` (exactly 32 characters)
+   - Optional: `QWEN_API_KEY`, `QWEN_API_URL`, `QWEN_MODEL`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `SLACK_WEBHOOK_URL`
+5. **Update your GitHub OAuth App**:
+   - **Homepage URL**: `https://<your-service>.up.railway.app`
+   - **Authorization callback URL**: `https://<your-service>.up.railway.app/login/oauth2/code/github`
+6. **Portable Admin Panel (`/admin`)**:
+   - Visit `https://<your-service>.up.railway.app/admin` to manage, encrypt, import, or export hosting URLs, GitHub OAuth credentials, Qwen AI keys, SMTP, Slack, and custom secrets without rebuilding when migrating hosting platforms. (Override initial admin credentials anytime via `ADMIN_EMAIL` / `ADMIN_PASSWORD` or inside `/admin`.)
+
 ## Azure Deployment (Korea Central)
 
 The CI/CD pipeline automatically deploys to Azure App Service on push to `main`.
